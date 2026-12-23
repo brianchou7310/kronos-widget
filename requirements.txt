@@ -1,0 +1,8 @@
+einops==0.8.2
+exchange_calendars==4.13.4
+huggingface_hub==2.8.0
+numpy==2.5.3
+pandas==3.0.5
+safetensors==0.8.0
+tqdm==4.70.2
+yfinance==1.9.0

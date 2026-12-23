@@ -1,0 +1,31 @@
+# 每行一支：代號,顯示名稱
+# 數字開頭是台股（上市或上櫃會自動判斷），其他是美股
+
+2330,台積電
+2317,鴻海
+2454,聯發科
+2308,台達電
+2382,廣達
+3231,緯創
+2303,聯電
+3711,日月光投控
+2412,中華電
+2881,富邦金
+2882,國泰金
+2603,長榮
+0050,元大台灣50
+0056,元大高股息
+00878,國泰永續高股息
+
+AAPL,Apple
+MSFT,Microsoft
+NVDA,NVIDIA
+GOOGL,Alphabet
+AMZN,Amazon
+META,Meta
+TSLA,Tesla
+AMD,AMD
+AVGO,Broadcom
+TSM,台積電 ADR
+SPY,S&P 500 ETF
+QQQ,Nasdaq 100 ETF
