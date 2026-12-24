@@ -20,6 +20,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 BACKTEST = DATA / "backtest"
+INDEX = "all-stocks.json"
 
 MODEL = "NeoQuasar/Kronos-small"
 TOKENIZER = "NeoQuasar/Kronos-Tokenizer-base"
@@ -203,11 +204,30 @@ def run_one(predictor, row: dict) -> None:
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "close": money(df["close"].iloc[-1]),
         "history": [money(c) for c in df["close"].iloc[-60:]],
+        "dates": [d.strftime("%Y-%m-%d") for d in df.index[-60:]],
         "path": forecast(predictor, df, row["market"]),
         "backtest": backtest(predictor, row["symbol"], df),
     }
     DATA.mkdir(exist_ok=True)
     (DATA / f"{row['symbol']}.json").write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+def write_index() -> None:
+    """data/all-stocks.json：網頁版的下拉選單與總覽表，直接由各股票的 JSON 彙整。"""
+    order = {row["symbol"]: i for i, row in enumerate(read_watchlist())}
+    stocks = []
+    for file in DATA.glob("*.json"):
+        if file.name == INDEX:
+            continue
+        d = json.loads(file.read_text(encoding="utf-8"))
+        b = d["backtest"]
+        stocks.append({
+            "symbol": d["symbol"], "name": d["name"], "market": market_of(d["symbol"]), "currency": d["currency"],
+            "asOf": d["asOf"], "close": d["close"], "mid": [p[2] for p in d["path"]],
+            "hits": b["hits"], "n": b["n"], "error": b.get("error"), "naive": b.get("naive"),
+        })
+    stocks.sort(key=lambda s: (order.get(s["symbol"], len(order)), s["symbol"]))
+    (DATA / INDEX).write_text(json.dumps(stocks, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
 def main() -> int:
@@ -234,6 +254,7 @@ def main() -> int:
         except Exception as e:  # 一支失敗不影響其他支，舊的 JSON 保留
             failed.append(row["symbol"])
             print(f"{row['symbol']} 失敗：{e}", flush=True)
+    write_index()
     if failed:
         print("失敗清單：" + ", ".join(failed))
     return 1 if len(failed) == len(rows) else 0

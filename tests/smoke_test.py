@@ -57,6 +57,11 @@ def main():
     assert second["path"] == first["path"], "同一天重跑要一樣"
     assert second["backtest"] == first["backtest"], "算過的週要沿用"
 
+    f.write_index()
+    index = json.loads((f.DATA / f.INDEX).read_text(encoding="utf-8"))
+    assert [i["symbol"] for i in index] == ["2330"] and len(index[0]["mid"]) == f.HORIZON
+    assert len(second["dates"]) == 60 and second["dates"][-1] == second["asOf"]
+
     _, df = fake_prices("2330")
     assert len(f.drop_unfinished(df, "TW", pd.Timestamp("2026-12-23 10:00", tz="Asia/Taipei"))) == len(df) - 1
     assert len(f.drop_unfinished(df, "TW", pd.Timestamp("2026-12-23 15:00", tz="Asia/Taipei"))) == len(df)
