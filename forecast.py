@@ -25,7 +25,7 @@ MODEL = "NeoQuasar/Kronos-small"
 TOKENIZER = "NeoQuasar/Kronos-Tokenizer-base"
 LOOKBACK = 90           # 餵給模型的歷史 K 棒數；用 evaluate.py 比過 90、200、400，90 誤差最小
 HORIZON = 10            # 往後預測幾個交易日
-SAMPLES = 40            # 抽樣幾條未來路徑，用來算區間與上漲機率
+SAMPLES = 40            # 抽樣幾條未來路徑，用來算區間與看漲比例
 BACK_HORIZON = 5        # 回測看幾個交易日後的方向
 BACK_SAMPLES = 8
 BACK_WEEKS = 24         # 回測最近幾週
@@ -128,7 +128,7 @@ def sample_closes(predictor, windows: list[pd.DataFrame], futures: list[pd.Datet
 
 
 def forecast(predictor, df: pd.DataFrame, market: str) -> list[list]:
-    """每個未來交易日一列：[日期, 低 (10%), 中位數, 高 (90%), 上漲機率]。"""
+    """每個未來交易日一列：[日期, 低 (10%), 中位數, 高 (90%), 看漲的路徑比例]。"""
     days = next_sessions(df.index[-1], HORIZON, market)
     closes = sample_closes(predictor, [df.iloc[-LOOKBACK:]], [days], SAMPLES)[0]
     last = float(df["close"].iloc[-1])
