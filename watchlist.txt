@@ -19,7 +19,7 @@
 
 AAPL,Apple
 MSFT,Microsoft
-NVDA,NVIDIA
+NVDA,Nvidia
 GOOGL,Alphabet
 AMZN,Amazon
 META,Meta
