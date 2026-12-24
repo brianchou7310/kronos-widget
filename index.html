@@ -176,9 +176,10 @@ const { createApp, ref, computed, watch, onMounted } = Vue;
 const GITHUB = 'https://raw.githubusercontent.com/brianchou7310/kronos-widget/main/data/';
 const PAST = 60;   // history 的長度；第 60 個點之後是預測
 
-// 用網頁伺服器開啟時先讀旁邊的 data/，沒有才改讀 GitHub；直接點兩下開檔時只讀 GitHub
+// 只有在 localhost 開啟時先讀旁邊的 data/；其他情況（點兩下開檔、GitHub Pages）都讀 GitHub 上最新的檔案。
+// 排程機器人推送的資料不會觸發 Pages 重新部署，所以 Pages 上不能讀自己的 data/。
 async function loadIndex() {
-  for (const base of location.protocol.startsWith('http') ? ['data/', GITHUB] : [GITHUB]) {
+  for (const base of ['localhost', '127.0.0.1'].includes(location.hostname) ? ['data/', GITHUB] : [GITHUB]) {
     try {
       const r = await fetch(base + 'all-stocks.json', { cache: 'no-cache' });
       if (r.ok) return { base, stocks: await r.json() };

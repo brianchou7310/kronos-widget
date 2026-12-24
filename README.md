@@ -16,6 +16,7 @@ GitHub Actions（台股 15:17、美股隔天 06:23）
 
 - **直接點兩下開啟**：讀 GitHub 上的最新預測。
 - **看本機算的結果**：在專案資料夾執行 `python -m http.server 8000`，開 http://localhost:8000 ，會改讀本機的 `data/`。
+- **分享給別人**：到 Settings → Pages，Source 選 Deploy from a branch，Branch 選 `main` 和 `/ (root)`，存檔後網址是 https://brianchou7310.github.io/kronos-widget/ 。
 - 網址加 `#NVDA` 可以直接開到那支股票，適合加書籤。
 
 ## 換股票
