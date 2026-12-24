@@ -50,12 +50,12 @@ def main():
     assert all(lo <= mid <= hi and 0 <= up <= 1 for _, lo, mid, hi, up in first["path"])
     assert first["path"][0][0] > first["asOf"] == "2026-12-23"
     assert "2026-12-25" not in [p[0] for p in first["path"]], "12/25 台股休市"
-    assert first["backtest"]["n"] == f.BACK_PER_RUN
+    assert first["backtest"]["n"] == f.BACK_WEEKS and first["backtest"]["error"] > 0
 
     f.run_one(predictor, row)
     second = json.loads((f.DATA / "2330.json").read_text(encoding="utf-8"))
     assert second["path"] == first["path"], "同一天重跑要一樣"
-    assert second["backtest"]["n"] == 2 * f.BACK_PER_RUN, "回測要接著補"
+    assert second["backtest"] == first["backtest"], "算過的週要沿用"
 
     _, df = fake_prices("2330")
     assert len(f.drop_unfinished(df, "TW", pd.Timestamp("2026-12-23 10:00", tz="Asia/Taipei"))) == len(df) - 1

@@ -23,13 +23,13 @@ BACKTEST = DATA / "backtest"
 
 MODEL = "NeoQuasar/Kronos-small"
 TOKENIZER = "NeoQuasar/Kronos-Tokenizer-base"
-LOOKBACK = 400          # 餵給模型的歷史 K 棒數（Kronos-small 上限 512）
+LOOKBACK = 90           # 餵給模型的歷史 K 棒數；用 evaluate.py 比過 90、200、400，90 誤差最小
 HORIZON = 10            # 往後預測幾個交易日
 SAMPLES = 40            # 抽樣幾條未來路徑，用來算區間與上漲機率
 BACK_HORIZON = 5        # 回測看幾個交易日後的方向
 BACK_SAMPLES = 8
 BACK_WEEKS = 24         # 回測最近幾週
-BACK_PER_RUN = 6        # 每次最多補算幾週，避免單次跑太久
+BACK_PER_RUN = 24       # 每次最多補算幾週
 COLS = ["open", "high", "low", "close", "volume"]
 
 
@@ -149,7 +149,9 @@ def backtest(predictor, symbol: str, df: pd.DataFrame) -> dict:
     算過的週存在 data/backtest/，之後每次只補新的。
     """
     file = BACKTEST / f"{symbol}.json"
-    log = json.loads(file.read_text()) if file.exists() else {}
+    setting = f"{MODEL} lookback={LOOKBACK} samples={BACK_SAMPLES}"
+    saved = json.loads(file.read_text()) if file.exists() else {}
+    log = saved.get("weeks", {}) if saved.get("setting") == setting else {}  # 換設定就重算
     ready = [i for i in week_ends(df) if i + BACK_HORIZON < len(df) and i + 1 >= LOOKBACK][-BACK_WEEKS:]
     keys = {i: df.index[i].strftime("%Y-%m-%d") for i in ready}
     todo = [i for i in reversed(ready) if keys[i] not in log][:BACK_PER_RUN]
@@ -162,8 +164,17 @@ def backtest(predictor, symbol: str, df: pd.DataFrame) -> dict:
             log[keys[i]] = [round(float(np.median(paths[:, -1])) / base - 1, 5), round(float(df["close"].iloc[i + BACK_HORIZON]) / base - 1, 5)]
     log = {k: log[k] for k in sorted(log) if k in set(keys.values())}
     BACKTEST.mkdir(parents=True, exist_ok=True)
-    file.write_text(json.dumps(log, indent=0))
-    return {"hits": sum((p > 0) == (a > 0) for p, a in log.values()), "n": len(log), "days": BACK_HORIZON}
+    file.write_text(json.dumps({"setting": setting, "weeks": log}, indent=0))
+    if not log:
+        return {"hits": 0, "n": 0, "days": BACK_HORIZON}
+    pred, actual = np.array(list(log.values())).T
+    return {
+        "hits": int(((pred > 0) == (actual > 0)).sum()),
+        "n": len(log),
+        "days": BACK_HORIZON,
+        "error": round(float(np.abs(pred - actual).mean()), 4),   # 平均誤差
+        "naive": round(float(np.abs(actual).mean()), 4),          # 直接猜「股價不變」的平均誤差
+    }
 
 
 # ---------- 輸出 ----------
