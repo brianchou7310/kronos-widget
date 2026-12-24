@@ -1,0 +1,44 @@
+name: evaluate
+
+# 手動執行：比較不同歷史長度的 5 日預測誤差，結果看各工作 log 的 RESULT 行
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+env:
+  KRONOS_COMMIT: 67b630e67f6a18c9e9be918d9b4337c960db1e9a
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lookback: [90, 200, 400]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: shiyu-coder/Kronos
+          ref: ${{ env.KRONOS_COMMIT }}
+          path: kronos
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: kronos-small-v1
+
+      - name: Install
+        run: |
+          pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+
+      - run: python evaluate.py --lookback ${{ matrix.lookback }} --weeks 12

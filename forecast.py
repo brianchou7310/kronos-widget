@@ -73,6 +73,9 @@ def tidy(df: pd.DataFrame) -> pd.DataFrame:
     df.index = pd.DatetimeIndex(df.index).tz_localize(None).normalize()
     df = df[~df.index.duplicated(keep="last")].sort_index()
     df["volume"] = df["volume"].fillna(0)
+    holes = df.index[df.isna().any(axis=1)]
+    if len(holes):
+        print("  略過沒有價格的日子：" + ", ".join(d.strftime("%Y-%m-%d") for d in holes[-5:]))
     return df.dropna()
 
 
@@ -134,6 +137,12 @@ def forecast(predictor, df: pd.DataFrame, market: str) -> list[list]:
     return [[d.strftime("%Y-%m-%d"), money(a), money(b), money(c), round(float(u), 3)] for d, a, b, c, u in zip(days, lo, mid, hi, up)]
 
 
+def week_ends(df: pd.DataFrame) -> list[int]:
+    """每週最後一個交易日的位置（還沒結束的這一週不算）。"""
+    week = df.index.to_period("W-SUN")
+    return [i for i in range(len(df) - 1) if week[i] != week[i + 1]]
+
+
 def backtest(predictor, symbol: str, df: pd.DataFrame) -> dict:
     """在過去每週最後一個交易日，只用當時的資料預測 5 個交易日後的方向，再對答案。
 
@@ -141,9 +150,7 @@ def backtest(predictor, symbol: str, df: pd.DataFrame) -> dict:
     """
     file = BACKTEST / f"{symbol}.json"
     log = json.loads(file.read_text()) if file.exists() else {}
-    week = df.index.to_period("W-SUN")
-    last_of_week = [i for i in range(len(df) - 1) if week[i] != week[i + 1]]
-    ready = [i for i in last_of_week if i + BACK_HORIZON < len(df) and i + 1 >= LOOKBACK][-BACK_WEEKS:]
+    ready = [i for i in week_ends(df) if i + BACK_HORIZON < len(df) and i + 1 >= LOOKBACK][-BACK_WEEKS:]
     keys = {i: df.index[i].strftime("%Y-%m-%d") for i in ready}
     todo = [i for i in reversed(ready) if keys[i] not in log][:BACK_PER_RUN]
     if todo:
