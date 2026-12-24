@@ -192,6 +192,10 @@ def run_one(predictor, row: dict) -> None:
     if len(df) < LOOKBACK:
         raise RuntimeError(f"{row['symbol']}: 只有 {len(df)} 根日 K，至少要 {LOOKBACK} 根")
     as_of = df.index[-1]
+    file = DATA / f"{row['symbol']}.json"
+    if file.exists() and json.loads(file.read_text(encoding="utf-8"))["asOf"] > as_of.strftime("%Y-%m-%d"):
+        print(f"  {row['symbol']}: 這次只抓到 {as_of:%Y-%m-%d}，保留較新的舊預測")  # Yahoo 偶爾會暫時少最新一天
+        return
     torch.manual_seed(int(as_of.strftime("%Y%m%d")))  # 同一天重跑得到同樣結果
     result = {
         "symbol": row["symbol"],
@@ -209,7 +213,7 @@ def run_one(predictor, row: dict) -> None:
         "backtest": backtest(predictor, row["symbol"], df),
     }
     DATA.mkdir(exist_ok=True)
-    (DATA / f"{row['symbol']}.json").write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    file.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
 def write_index() -> None:

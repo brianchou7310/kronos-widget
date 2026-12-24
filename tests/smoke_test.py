@@ -57,6 +57,10 @@ def main():
     assert second["path"] == first["path"], "同一天重跑要一樣"
     assert second["backtest"] == first["backtest"], "算過的週要沿用"
 
+    f.download = lambda symbol: (symbol + ".TW", fake_prices(symbol)[1].iloc[:-1])
+    f.run_one(predictor, row)
+    assert json.loads((f.DATA / "2330.json").read_text(encoding="utf-8")) == second, "少一天的資料不能蓋掉較新的預測"
+
     f.write_index()
     index = json.loads((f.DATA / f.INDEX).read_text(encoding="utf-8"))
     assert [i["symbol"] for i in index] == ["2330"] and len(index[0]["mid"]) == f.HORIZON
