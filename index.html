@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kronos 股價預測</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #fff; --ink: #1c1c1e; --soft: #5b616b; --line: #e3e5e9; --hover: #f4f5f7; --pick: #eceef2;
+    --up: #c4262e; --down: #1b7f4b;          /* 台灣慣例：紅漲綠跌 */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #1c1c1e; --ink: #f2f2f3; --soft: #a9aeb8; --line: #37393f; --hover: #26272b; --pick: #303238; --up: #ff6b6b; --down: #4cc38a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 system-ui, "PingFang TC", "Microsoft JhengHei UI", "Noto Sans TC", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 24px 64px; }
+  [v-cloak] { display: none; }
+  .up { color: var(--up); } .down { color: var(--down); } .soft { color: var(--soft); }
+
+  .bar { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+  .bar label { display: flex; align-items: center; gap: 8px; }
+  select, button { font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); min-height: 40px; cursor: pointer; }
+  select { border-radius: 8px; padding: 0 12px; font-weight: 600; max-width: 100%; }
+  .days { display: flex; }
+  .days button { padding: 0 14px; margin-left: -1px; }
+  .days button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+  .days button:last-child { border-radius: 0 8px 8px 0; }
+  .days button[aria-pressed=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 48px; padding: 28px 0 20px; align-items: end; }
+  h1 { font-size: 20px; line-height: 1.4; margin: 0; }
+  .hero { font-size: 64px; line-height: 1.15; font-weight: 700; margin: 4px 0; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 20px; }
+  dt { color: var(--soft); } dd { margin: 0; font-weight: 600; }
+
+  figure { margin: 0; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; color: var(--soft); }
+  .key span { display: inline-flex; align-items: center; gap: 8px; }
+  .plot { position: relative; margin-top: 8px; }
+  .plot svg { display: block; width: 100%; touch-action: pan-y; }
+  .plot text { font-size: 13px; fill: var(--soft); font-variant-numeric: tabular-nums; }
+  .tip { position: absolute; top: 0; pointer-events: none; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 1.5; white-space: nowrap; box-shadow: 0 4px 16px #0000001f; }
+  .tip b { display: block; font-size: 16px; }
+
+  h2 { font-size: 17px; margin: 40px 0 8px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  th { font-weight: 400; font-size: 14px; color: var(--soft); }
+  th, td { text-align: right; padding: 8px 0 8px 20px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; padding-left: 8px; }
+  th:last-child, td:last-child { padding-right: 8px; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--hover); }
+  tbody tr.on { background: var(--pick); font-weight: 600; }
+  td button { border: 0; background: none; min-height: 0; padding: 0; text-align: left; }
+  .note { font-size: 14px; color: var(--soft); max-width: 62ch; }
+  .busy { opacity: .45; }
+
+  @media (max-width: 720px) {
+    main { padding: 16px 16px 48px; }
+    .top { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .hero { font-size: 52px; }
+    th, td { padding-left: 14px; }
+  }
+</style>
+</head>
+<body>
+<main id="app">
+  <!-- Vue 還沒載入時才看得到這一行 -->
+  <p v-if="false">讀取中…（需要連線到 cdn.jsdelivr.net 載入 Vue）</p>
+  <div v-cloak>
+    <p v-if="error" role="alert">{{ error }}</p>
+
+    <template v-if="stocks.length">
+      <div class="bar">
+        <label>股票
+          <select v-model="symbol">
+            <optgroup v-for="g in groups" :key="g.title" :label="g.title">
+              <option v-for="s in g.items" :key="s.symbol" :value="s.symbol">{{ title(s) }}</option>
+            </optgroup>
+          </select>
+        </label>
+        <div class="days" role="group" aria-label="預測天數">
+          <button v-for="n in [1, 5, 10]" :key="n" type="button" :aria-pressed="day === n" @click="day = n">{{ n }} 個交易日</button>
+        </div>
+      </div>
+
+      <div v-if="stock" :class="{ busy }">
+        <section class="top">
+          <div>
+            <h1>{{ title(stock) }}</h1>
+            <div class="hero" :class="tone(now.pct)">{{ pct(now.pct) }}</div>
+            <div>{{ md(now.date) }} 預測 <b>{{ money(now.mid) }}</b> <span class="soft">（{{ md(stock.asOf) }} 收盤 {{ money(stock.close) }}）</span></div>
+          </div>
+          <dl>
+            <dt>八成模擬落在</dt><dd>{{ money(now.lo) }} – {{ money(now.hi) }}</dd>
+            <dt>模擬看漲</dt><dd>{{ stock.samples }} 條中的 {{ Math.round(now.up * stock.samples) }} 條</dd>
+            <template v-if="test">
+              <dt>近 {{ test.n }} 週方向</dt><dd>猜對 {{ test.hits }} 次</dd>
+              <dt>5 日平均誤差</dt><dd>{{ err(test.error) }}，{{ verdict }}</dd>
+            </template>
+          </dl>
+        </section>
+
+        <figure>
+          <figcaption class="key">
+            <span><svg width="24" height="10" aria-hidden="true"><path d="M1 5H23" stroke="var(--ink)" stroke-width="2"/></svg>收盤價</span>
+            <span><svg width="24" height="10" aria-hidden="true"><path d="M1 5H23" :stroke="color" stroke-width="2" stroke-dasharray="4 4"/></svg>預測中位數</span>
+            <span><svg width="24" height="12" aria-hidden="true"><rect width="24" height="12" rx="2" :fill="color" opacity=".18"/></svg>中間八成的模擬</span>
+          </figcaption>
+          <div class="plot" ref="plot">
+            <svg :height="chart.h" :viewBox="`0 0 ${width} ${chart.h}`" tabindex="0" role="img"
+                 :aria-label="`${title(stock)} 近 60 個交易日收盤價與未來 10 個交易日預測，數值見下方表格`"
+                 @pointermove="point" @pointerdown="point" @pointerleave="hover = null" @blur="hover = null"
+                 @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
+              <g v-for="v in chart.ticks" :key="v">
+                <line :x1="0" :x2="chart.right" :y1="chart.y(v)" :y2="chart.y(v)" stroke="var(--line)"/>
+                <text :x="width" :y="chart.y(v) + 4" text-anchor="end">{{ tick(v) }}</text>
+              </g>
+              <text v-for="i in chart.xticks" :key="'x' + i" :x="chart.x(i)" :y="chart.h - 6" text-anchor="middle">{{ md(points[i].date) }}</text>
+              <path :d="chart.band" :fill="color" opacity=".18"/>
+              <path :d="chart.past" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+              <path :d="chart.future" fill="none" :stroke="color" stroke-width="2" stroke-dasharray="4 4"/>
+              <circle :cx="chart.x(59 + day)" :cy="chart.y(now.mid)" r="5" :fill="color" stroke="var(--paper)" stroke-width="2"/>
+              <template v-if="hover !== null">
+                <line :x1="chart.x(hover)" :x2="chart.x(hover)" :y1="chart.top" :y2="chart.bottom" stroke="var(--soft)"/>
+                <circle :cx="chart.x(hover)" :cy="chart.y(points[hover].mid)" r="5" :fill="hover < 60 ? 'var(--ink)' : color" stroke="var(--paper)" stroke-width="2"/>
+              </template>
+            </svg>
+            <div v-if="hover !== null" class="tip" :style="tipStyle">
+              <b>{{ money(points[hover].mid) }}</b>
+              <span class="soft">{{ md(points[hover].date) }} {{ hover < 60 ? '收盤' : '預測' }}</span>
+              <div v-if="hover >= 60">{{ pct(points[hover].pct) }}，{{ money(points[hover].lo) }} – {{ money(points[hover].hi) }}</div>
+            </div>
+          </div>
+        </figure>
+
+        <h2>未來 10 個交易日</h2>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>日期</th><th>預測價</th><th>漲跌</th><th>八成模擬落在</th><th>模擬看漲</th></tr></thead>
+            <tbody>
+              <tr v-for="r in rows" :key="r.date" :class="{ on: r.n === day }" @click="day = r.n">
+                <td><button type="button">{{ md(r.date) }}</button></td><td>{{ money(r.mid) }}</td><td :class="tone(r.pct)">{{ pct(r.pct) }}</td>
+                <td>{{ money(r.lo) }} – {{ money(r.hi) }}</td><td>{{ Math.round(r.up * 100) }}%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <h2>全部股票，{{ day }} 個交易日後</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>股票</th><th>收盤日</th><th>收盤價</th><th>預測價</th><th>漲跌</th><th>方向猜對</th><th>平均誤差</th><th>猜不變的誤差</th></tr></thead>
+          <tbody>
+            <tr v-for="s in stocks" :key="s.symbol" :class="{ on: s.symbol === symbol }" @click="pick(s.symbol)">
+              <td><button type="button">{{ title(s) }}</button></td><td>{{ md(s.asOf) }}</td><td>{{ price(s.close, s) }}</td><td>{{ price(s.mid[day - 1], s) }}</td>
+              <td :class="tone(change(s))">{{ pct(change(s)) }}</td><td>{{ s.n ? `${s.hits} / ${s.n}` : '—' }}</td><td>{{ err(s.error) }}</td><td>{{ err(s.naive) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">「平均誤差」是過去每週末用 Kronos 預測 5 個交易日後收盤價的平均誤差；「猜不變的誤差」是直接假設股價不動的平均誤差。如果 Kronos 的誤差比較大，代表它在這支股票上還不如直接當作股價不動。</p>
+      <p class="note">模型是 Kronos-small，沒有針對台股或美股微調。「模擬看漲」是模型自己的抽樣比例，不是實際機率。僅供研究，不是投資建議。資料來源：{{ base === GITHUB ? 'GitHub' : '本機 data 資料夾' }}。</p>
+    </template>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3.5.48/dist/vue.global.prod.js" integrity="sha384-MEKlxmyEkre22xYo0/89HAPNUXQBZzPuW+vG+2gDdv9wGGt0pIVOINMTvMcZBCuy" crossorigin="anonymous"></script>
+<script>
+const { createApp, ref, computed, watch, onMounted } = Vue;
+const GITHUB = 'https://raw.githubusercontent.com/brianchou7310/kronos-widget/main/data/';
+const PAST = 60;   // history 的長度；第 60 個點之後是預測
+
+// 用網頁伺服器開啟時先讀旁邊的 data/，沒有才改讀 GitHub；直接點兩下開檔時只讀 GitHub
+async function loadIndex() {
+  for (const base of location.protocol.startsWith('http') ? ['data/', GITHUB] : [GITHUB]) {
+    try {
+      const r = await fetch(base + 'all-stocks.json', { cache: 'no-cache' });
+      if (r.ok) return { base, stocks: await r.json() };
+    } catch { /* 換下一個來源 */ }
+  }
+  throw new Error('讀不到預測資料，請確認網路可以連到 raw.githubusercontent.com。');
+}
+
+const decimals = s => (s.currency === 'USD' || s.close < 100 ? 2 : s.close < 500 ? 1 : 0);
+const price = (v, s) => (s.currency === 'USD' ? '$' : '') + v.toLocaleString('en-US', { minimumFractionDigits: decimals(s), maximumFractionDigits: decimals(s) });
+const flat = p => Math.abs(p) < 0.0005;
+const pct = p => (flat(p) ? '' : p > 0 ? '+' : '−') + (Math.abs(p) * 100).toFixed(1) + '%';
+const tone = p => (flat(p) ? '' : p > 0 ? 'up' : 'down');
+const err = e => (e ? (e * 100).toFixed(1) + '%' : '—');
+const md = iso => iso.slice(5).split('-').map(Number).join('/');
+const title = s => (s.name === s.symbol ? s.symbol : `${s.name} ${s.symbol}`);
+
+createApp({
+  setup() {
+    const stocks = ref([]), base = ref(''), stock = ref(null), error = ref(''), busy = ref(false);
+    const symbol = ref(''), day = ref(5), hover = ref(null), width = ref(900), plot = ref(null);
+
+    const groups = computed(() => [['台股', 'TW'], ['美股', 'US']].map(([t, m]) => ({ title: t, items: stocks.value.filter(s => s.market === m) })).filter(g => g.items.length));
+    const rows = computed(() => stock.value.path.map(([date, lo, mid, hi, up], i) => ({ n: i + 1, date, lo, mid, hi, up, pct: mid / stock.value.close - 1 })));
+    const now = computed(() => rows.value[day.value - 1]);
+    const points = computed(() => [...stock.value.history.map((mid, i) => ({ date: stock.value.dates[i], mid })), ...rows.value]);
+    const color = computed(() => ({ up: 'var(--up)', down: 'var(--down)' })[tone(now.value.pct)] ?? 'var(--ink)');
+    const test = computed(() => (stock.value.backtest.n ? stock.value.backtest : null));
+    const verdict = computed(() => {
+      const { error: e, naive } = test.value, ratio = e / naive;
+      return (ratio > 1.05 ? '比猜股價不變還差' : ratio < 0.95 ? '比猜股價不變準' : '和猜股價不變差不多') + `（${err(naive)}）`;
+    });
+
+    const chart = computed(() => {
+      const w = width.value, h = w < 560 ? 280 : 360, top = 12, bottom = h - 30, right = w - 60, last = points.value.length - 1;
+      const all = points.value.flatMap(p => [p.lo ?? p.mid, p.hi ?? p.mid]), lo = Math.min(...all), hi = Math.max(...all);
+      const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), gap = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= raw);
+      const y0 = Math.floor(lo / gap) * gap, y1 = Math.ceil(hi / gap) * gap;
+      const x = i => 6 + (i / last) * (right - 12), y = v => bottom - ((v - y0) / (y1 - y0)) * (bottom - top);
+      const path = list => list.map(([i, v], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+      const start = [PAST - 1, stock.value.close], fut = key => rows.value.map(r => [PAST - 1 + r.n, r[key]]);
+      const every = w < 560 ? 20 : 10;
+      return {
+        h, top, bottom, right, last, x, y,
+        ticks: Array.from({ length: Math.round((y1 - y0) / gap) + 1 }, (_, i) => y0 + i * gap),
+        xticks: points.value.map((_, i) => i).filter(i => i === last || (i < PAST && (PAST - 1 - i) % every === 0 && x(i) > 20)),
+        past: path(stock.value.history.map((v, i) => [i, v])),
+        future: path([start, ...fut('mid')]),
+        band: path([start, ...fut('hi'), ...fut('lo').reverse()]) + 'Z',
+      };
+    });
+    const tick = v => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const tipStyle = computed(() => { const x = chart.value.x(hover.value); return x > width.value / 2 ? { right: width.value - x + 12 + 'px' } : { left: x + 12 + 'px' }; });
+    const point = e => { const box = plot.value.getBoundingClientRect(), t = (e.clientX - box.left - 6) / (chart.value.right - 12); hover.value = Math.max(0, Math.min(chart.value.last, Math.round(t * chart.value.last))); };
+    const step = d => { hover.value = Math.max(0, Math.min(chart.value.last, (hover.value ?? PAST - 1) + d)); };
+    const pick = s => { symbol.value = s; scrollTo({ top: 0, behavior: 'smooth' }); };
+
+    // 網址後面的 #2330 記住目前的股票，可以直接加書籤
+    const fromHash = () => { const s = decodeURIComponent(location.hash.slice(1)).toUpperCase(); return stocks.value.some(x => x.symbol === s) ? s : ''; };
+    watch(symbol, async s => {
+      busy.value = true; error.value = '';
+      try {
+        const r = await fetch(`${base.value}${encodeURIComponent(s)}.json`, { cache: 'no-cache' });
+        if (!r.ok) throw new Error();
+        const d = await r.json();
+        if (s !== symbol.value) return;   // 載入途中又換了股票
+        hover.value = null; stock.value = d;
+        history.replaceState(null, '', '#' + s);
+        document.title = title(d) + '｜Kronos 股價預測';
+      } catch { if (s === symbol.value) error.value = `讀不到 ${s} 的預測，請稍後再試。`; }
+      if (s === symbol.value) busy.value = false;
+    });
+    watch(plot, el => { if (el) new ResizeObserver(([e]) => { width.value = Math.max(300, Math.round(e.contentRect.width)); }).observe(el); });
+    onMounted(async () => {
+      try { ({ stocks: stocks.value, base: base.value } = await loadIndex()); symbol.value = fromHash() || stocks.value[0].symbol; }
+      catch (e) { error.value = e.message; }
+      addEventListener('hashchange', () => { const s = fromHash(); if (s) symbol.value = s; });
+    });
+
+    return { stocks, base, stock, error, busy, symbol, day, hover, width, plot, groups, rows, now, points, color, test, verdict, chart, tick, tipStyle, point, step, pick, price, pct, tone, err, md, title, GITHUB,
+      money: v => price(v, stock.value), change: s => s.mid[day.value - 1] / s.close - 1 };
+  },
+}).mount('#app');
+</script>
+</body>
+</html>
